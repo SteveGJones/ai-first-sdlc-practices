@@ -369,3 +369,41 @@ def test_discover_sources_from_str_dir(tmp_path: Path) -> None:
     (tmp_path / "b.md").write_text("b")
     found = discover_sources(str(tmp_path))  # directory given as a string, not Path
     assert [p.name for p in found] == ["a.md", "b.md"]
+
+
+def test_chunk_extracts_for_target_splits_oversized_without_dropping() -> None:
+    from sdlc_knowledge_base_scripts.kb_ingest_bulk import chunk_extracts_for_target
+
+    extracts = [{"source": f"s{i}.md", "findings": ["x" * 200]} for i in range(5)]
+    chunks = chunk_extracts_for_target(extracts, size_threshold=120)
+    assert len(chunks) >= 2
+    flattened = [item for chunk in chunks for item in chunk]
+    assert flattened == extracts
+
+
+def test_format_extract_prompt_includes_existing_files() -> None:
+    from sdlc_knowledge_base_scripts.kb_ingest_bulk import (
+        ExtractDispatchRequest,
+        format_extract_prompt,
+    )
+
+    req = ExtractDispatchRequest(
+        source_path="raw/doc.md",
+        library_path="docs/kb",
+        shelf_index_path="docs/kb/_shelf-index.md",
+        extractor_model="claude-haiku-4-5",
+        existing_files=("quantum-safe-cryptography.md", "payments.md"),
+    )
+    prompt = format_extract_prompt(req)
+    assert "Existing library files" in prompt
+    assert "payments.md" in prompt
+    assert "quantum-safe-cryptography.md" in prompt
+
+
+def test_summarize_run_emits_top_level_warning_for_oversized() -> None:
+    from sdlc_knowledge_base_scripts.kb_ingest_bulk import summarize_run
+
+    manifest = {"sources": {"a.md": {"status": "extracted"}}, "targets": {}}
+    summary = summarize_run(manifest, oversized=["big-topic.md"])
+    assert summary.splitlines()[0].startswith("WARNING: 1 oversized target(s)")
+    assert "big-topic.md" in summary

@@ -57,6 +57,7 @@ class ExtractDispatchRequest:
     library_path: str
     shelf_index_path: str
     extractor_model: str
+    existing_files: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -292,14 +293,48 @@ def route_extracts(extracts, existing_files, size_threshold) -> RouteResult:
     return RouteResult(targets=targets, oversized=sorted(oversized))
 
 
+def chunk_extracts_for_target(extracts: list[dict], size_threshold: int) -> list[list[dict]]:
+    """Split an oversized target's extracts into sequential reduce chunks.
+
+    Each chunk stays within ``size_threshold`` estimated tokens (``len(json) // 4``),
+    except when a single extract alone exceeds the threshold (placed in its own chunk
+    so findings are never silently dropped).
+    """
+    if not extracts:
+        return []
+    chunks: list[list[dict]] = []
+    current: list[dict] = []
+    current_tokens = 0
+    for item in extracts:
+        item_tokens = max(1, len(json.dumps(item)) // 4)
+        if current and current_tokens + item_tokens > size_threshold:
+            chunks.append(current)
+            current = [item]
+            current_tokens = item_tokens
+        else:
+            current.append(item)
+            current_tokens += item_tokens
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 def format_extract_prompt(req: ExtractDispatchRequest) -> str:
     """Prompt for one knowledge-extractor (map phase). Read-only; returns JSON."""
-    return "\n".join([
+    lines = [
         "MAP_EXTRACT — read-only extraction, no library writes.",
         "",
         f"Source: {req.source_path}",
         f"Library: {req.library_path}",
         f"Shelf-index: {req.shelf_index_path}",
+    ]
+    if req.existing_files:
+        lines.extend([
+            "",
+            "Existing library files (prefer matching one of these over creating a new_topic_slug):",
+            *[f"  - {name}" for name in sorted(req.existing_files)],
+        ])
+    lines.extend([
         "",
         ("Read the source and the shelf-index (read-only — do NOT write any "
          + "library file). Emit ONLY a JSON object with this shape:"),
@@ -319,6 +354,7 @@ def format_extract_prompt(req: ExtractDispatchRequest) -> str:
          + "existing files by name from the shelf-index; propose a new_topic "
          + "only when no existing file fits; finding_idx index into findings[]."),
     ])
+    return "\n".join(lines)
 
 
 def format_reduce_prompt(req: ReduceDispatchRequest) -> str:
@@ -363,6 +399,11 @@ def summarize_run(manifest: dict, oversized: list) -> str:
     if failed_targets:
         lines.append("Failed files: " + ", ".join(sorted(failed_targets)))
     if oversized:
+        lines.insert(
+            0,
+            f"WARNING: {len(oversized)} oversized target(s) exceeded --size-threshold and were NOT reduced — "
+            "chunk with chunk_extracts_for_target() or run in smaller waves.",
+        )
         lines.append("Oversized (skipped, run manually): " + ", ".join(sorted(oversized)))
     return "\n".join(lines)
 

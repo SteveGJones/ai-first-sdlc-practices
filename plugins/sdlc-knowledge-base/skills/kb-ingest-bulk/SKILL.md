@@ -100,6 +100,13 @@ from sdlc_knowledge_base_scripts.kb_ingest_bulk import (
 9. `write_log_entry(log_path, "## [<date>] ingest-bulk\n" + summarize_run(manifest, route.oversized))`.
 10. Print the summary table. If `--clean`, remove `extracts_dir`.
 
+## Large corpora — wave-resume recipe & oversized targets
+
+- **Shard large corpora (100+ docs) into sequential waves (~100 docs/wave)** so individual topic buckets stay under `--size-threshold`. The manifest is resumable across waves.
+- **Pass `existing_files`** into `ExtractDispatchRequest(..., existing_files=tuple(sorted(existing_files)))` so extractors prefer matching existing topic files over minting near-duplicate slugs.
+- **Handle oversized targets without silent drops:** if `route.oversized` is non-empty, `summarize_run` emits a top-level `WARNING:` banner. Split any oversized topic with `chunk_extracts_for_target(extracts, size_threshold)` and run sequential reduce passes (one writer at a time, re-reading between passes).
+- **Namespaced reduce agent:** when dispatching via the Agent tool, use the namespaced type `sdlc-knowledge-base:agent-knowledge-updater`.
+
 ## Exit / partial failure
 
 A failed source drops out of routing; a failed target leaves its extracts on disk
