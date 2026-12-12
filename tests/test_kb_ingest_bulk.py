@@ -16,7 +16,7 @@ def test_module_imports() -> None:
     assert RouteResult is not None
 
 
-from sdlc_knowledge_base_scripts.kb_ingest_bulk import discover_sources
+from sdlc_knowledge_base_scripts.kb_ingest_bulk import discover_sources  # noqa: E402
 
 
 def test_discover_sources_from_dir(tmp_path: Path) -> None:
@@ -48,7 +48,7 @@ def test_discover_sources_missing_path_skipped(tmp_path: Path) -> None:
     assert found == [f]
 
 
-from sdlc_knowledge_base_scripts.kb_ingest_bulk import (
+from sdlc_knowledge_base_scripts.kb_ingest_bulk import (  # noqa: E402
     extract_path, persist_extract, slug_for_source,
 )
 
@@ -75,7 +75,7 @@ def test_extract_path() -> None:
     assert extract_path(Path("/lib/.extracts"), "a") == Path("/lib/.extracts/a.json")
 
 
-from sdlc_knowledge_base_scripts.kb_ingest_bulk import (
+from sdlc_knowledge_base_scripts.kb_ingest_bulk import (  # noqa: E402
     build_bulk_manifest, mark_source_extracted, mark_source_failed,
 )
 
@@ -107,7 +107,7 @@ def test_mark_source_failed_records_error(tmp_path: Path) -> None:
     assert m["sources"][str(s[0])]["error"] == "timeout"
 
 
-from sdlc_knowledge_base_scripts.kb_ingest_bulk import (
+from sdlc_knowledge_base_scripts.kb_ingest_bulk import (  # noqa: E402
     mark_target_reduced, mark_target_failed, retry_failed,
 )
 
@@ -132,7 +132,7 @@ def test_retry_failed_requeues_both_phases(tmp_path: Path) -> None:
     assert m["targets"]["t.md"]["status"] == "pending"
 
 
-from sdlc_knowledge_base_scripts.kb_ingest_bulk import estimate_tokens, normalize_slug
+from sdlc_knowledge_base_scripts.kb_ingest_bulk import estimate_tokens, normalize_slug  # noqa: E402
 
 
 def test_normalize_slug_collapses_variants() -> None:
@@ -147,7 +147,7 @@ def test_estimate_tokens_chars_over_four() -> None:
     assert estimate_tokens("") == 0
 
 
-from sdlc_knowledge_base_scripts.kb_ingest_bulk import route_extracts
+from sdlc_knowledge_base_scripts.kb_ingest_bulk import route_extracts  # noqa: E402
 
 
 def _extract(source, targets):
@@ -215,7 +215,7 @@ def test_route_skips_target_with_no_identity() -> None:
     assert ".md" not in r.targets
 
 
-from sdlc_knowledge_base_scripts.kb_ingest_bulk import (
+from sdlc_knowledge_base_scripts.kb_ingest_bulk import (  # noqa: E402
     format_extract_prompt, format_reduce_prompt,
 )
 
@@ -256,7 +256,7 @@ def test_format_reduce_prompt_new_file_flag() -> None:
     assert "create" in p.lower()
 
 
-from sdlc_knowledge_base_scripts.kb_ingest_bulk import summarize_run, write_log_entry
+from sdlc_knowledge_base_scripts.kb_ingest_bulk import summarize_run, write_log_entry  # noqa: E402
 
 
 def test_summarize_run_counts(tmp_path: Path) -> None:
@@ -280,7 +280,7 @@ def test_write_log_entry_appends(tmp_path: Path) -> None:
     assert text.startswith("# Log")
 
 
-import json as _json
+import json as _json  # noqa: E402
 
 
 def _seed_library(tmp_path: Path) -> tuple[Path, Path, Path]:

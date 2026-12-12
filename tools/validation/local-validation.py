@@ -46,13 +46,13 @@ class ValidationRunner:
             print(f"[{timestamp}] {prefix.get(level, '')} {message}")
 
     def run_command(
-        self, cmd: List[str], description: str = ""
+        self, cmd: List[str], description: str = "", env=None
     ) -> Tuple[int, str, str]:
         """Run shell command and capture output"""
         self.log(f"Running: {' '.join(cmd)}")
         try:
             result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=300
+                cmd, capture_output=True, text=True, timeout=300, env=env
             )  # 5 minute timeout
             return result.returncode, result.stdout, result.stderr
         except subprocess.TimeoutExpired:
@@ -112,12 +112,29 @@ class ValidationRunner:
             )
             return True
 
-    def check_pre_commit_hooks(self) -> bool:
-        """Run pre-commit hooks"""
+    # Auto-fixing hooks that rewrite tracked files in place; skipped in
+    # check-only (--pre-push) mode so validation never mutates the working tree.
+    MUTATING_PRE_COMMIT_HOOKS = (
+        "trailing-whitespace",
+        "end-of-file-fixer",
+        "pretty-format-json",
+        "black",
+    )
+
+    def check_pre_commit_hooks(self, check_only: bool = True) -> bool:
+        """Run pre-commit hooks (non-mutating by default for --pre-push)."""
         self.log("🪝 Running pre-commit hooks...", "INFO")
 
+        env = os.environ.copy()
+        if check_only:
+            existing_skip = [s.strip() for s in env.get("SKIP", "").split(",") if s.strip()]
+            for hook in self.MUTATING_PRE_COMMIT_HOOKS:
+                if hook not in existing_skip:
+                    existing_skip.append(hook)
+            env["SKIP"] = ",".join(existing_skip)
+
         returncode, stdout, stderr = self.run_command(
-            ["pre-commit", "run", "--all-files"]
+            ["pre-commit", "run", "--all-files"], env=env
         )
 
         if returncode != 0:

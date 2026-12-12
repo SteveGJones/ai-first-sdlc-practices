@@ -1,4 +1,8 @@
 # See https://pre-commit.com for more information
+# research/poker-capstone/runs/ and broken-variants/ hold verbatim recorded
+# artefacts that must stay byte-identical; exclude them from EVERY hook.
+exclude: '^(research/poker-capstone/runs/|broken-variants/)'
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
