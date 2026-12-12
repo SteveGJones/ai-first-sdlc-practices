@@ -5,11 +5,16 @@ from pathlib import Path
 
 import pytest
 
+from sdlc_knowledge_base_scripts.confidence import main as confidence_main
+from sdlc_knowledge_base_scripts.kb_config import main as kb_config_main
+from sdlc_knowledge_base_scripts.kb_lint_fix import (
+    fix_missing_fields,
+    main as kb_lint_fix_main,
+)
 from sdlc_knowledge_base_scripts.library_files import (
     BUILTIN_EXCLUDED_DIRS,
     discover_library_files,
     existing_excluded_dirs,
-    is_library_file,
     load_exclusions,
     top_level_bucket,
 )
@@ -187,20 +192,41 @@ def test_symlinked_dir_outside_library_not_followed(tmp_path: Path) -> None:
     assert _rels(library, discover_library_files(library)) == ["a.md"]
 
 
-def test_is_library_file(tmp_path: Path) -> None:
-    excluded = frozenset({"raw", "iso20022"})
-    assert is_library_file(tmp_path / "a.md", tmp_path, excluded)
-    assert not is_library_file(tmp_path / "log.md", tmp_path, excluded)
-    assert not is_library_file(tmp_path / "a.txt", tmp_path, excluded)
-    assert not is_library_file(tmp_path / "raw" / "a.md", tmp_path, excluded)
-    assert not is_library_file(tmp_path / "iso20022" / "s" / "a.md", tmp_path, excluded)
-    assert not is_library_file(tmp_path.parent / "a.md", tmp_path, excluded)
-    assert is_library_file(tmp_path / "isoX" / "a.md", tmp_path, excluded)
-
-
 def test_top_level_bucket() -> None:
     assert top_level_bucket("a.md") == "."
     assert top_level_bucket("iso20022/s/a.md") == "iso20022"
+
+
+def test_bad_ignore_entry_surfaces_warning_in_all_callers(
+    tmp_path: Path, capsys
+) -> None:
+    _write(
+        tmp_path / "ok.md",
+        "---\ntitle: T\ndomain: d\nlayer: domain\nconfidence: high\nstatus: active\ncross_references: []\n---\nbody\n",
+    )
+    (tmp_path / ".kb-index-ignore").write_text("nonexistent-dir\n", encoding="utf-8")
+
+    # confidence CLI
+    assert confidence_main([str(tmp_path)]) == 0
+    assert "nonexistent-dir" in capsys.readouterr().err
+
+    # kb_config CLI
+    assert kb_config_main([str(tmp_path), "--project-dir", str(tmp_path)]) == 0
+    assert "nonexistent-dir" in capsys.readouterr().err
+
+    # kb_lint_fix CLI
+    assert kb_lint_fix_main([str(tmp_path), "--dry-run"]) == 0
+    assert "nonexistent-dir" in capsys.readouterr().err
+
+
+def test_lint_autofix_does_not_modify_ignored_files(tmp_path: Path) -> None:
+    lib = _vendored_library(tmp_path)
+    dump = lib / "iso20022" / "sub" / "dump.md"
+    original = dump.read_text(encoding="utf-8")
+
+    res = fix_missing_fields(lib, dry_run=False)
+    assert dump.read_text(encoding="utf-8") == original
+    assert res.warnings == []
 
 
 def _vendored_library(tmp_path: Path) -> Path:

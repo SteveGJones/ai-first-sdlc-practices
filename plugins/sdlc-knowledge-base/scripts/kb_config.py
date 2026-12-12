@@ -150,6 +150,7 @@ def _parse_frontmatter(text: str) -> dict[str, object]:
 def check_layer_compliance(
     library_path: Path,
     allowed: list[str],
+    warnings: Optional[list[str]] = None,
 ) -> list[tuple[str, str]]:
     """Scan library .md files for layer: frontmatter violations.
 
@@ -163,7 +164,7 @@ def check_layer_compliance(
     """
     violations: list[tuple[str, str]] = []
 
-    for md_file in discover_library_files(library_path):
+    for md_file in discover_library_files(library_path, warnings=warnings):
         rel = str(md_file.relative_to(library_path))
         text = md_file.read_text(encoding="utf-8")
         fm = _parse_frontmatter(text)
@@ -216,7 +217,10 @@ def main(args: Optional[list[str]] = None) -> int:
         return 1
 
     allowed = allowed_layers(project_dir)
-    violations = check_layer_compliance(library_path, allowed)
+    warnings: list[str] = []
+    violations = check_layer_compliance(library_path, allowed, warnings=warnings)
+    for warning in warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
 
     if not violations:
         print(f"OK: all files in {library_path} have valid layer: tags")

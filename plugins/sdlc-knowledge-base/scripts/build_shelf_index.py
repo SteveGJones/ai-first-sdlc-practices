@@ -259,11 +259,6 @@ def build_entry(file_path: Path, library_root: Path) -> IndexEntry:
     )
 
 
-def _discover_library_files(library_path: Path) -> list[Path]:
-    """Find indexable .md files, honouring raw/ and .kb-index-ignore exclusions."""
-    return discover_library_files(library_path)
-
-
 def _render_entry(n: int, entry: IndexEntry) -> str:
     facts_block = (
         "\n".join(f"- {f}" for f in entry.facts)
@@ -404,10 +399,10 @@ def rebuild_shelf_index(
     return stats
 
 
-def _format_buckets(counts: dict[str, int], suffix: str = "") -> list[str]:
+def _format_buckets(counts: dict[str, int]) -> list[str]:
     """Render per-directory counts, largest first, as 'dir/: N' lines."""
     ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
-    return [f"    {name}/: {n}{suffix}" for name, n in ordered]
+    return [f"    {name}/: {n}" for name, n in ordered]
 
 
 def main(args: Optional[list[str]] = None) -> int:
