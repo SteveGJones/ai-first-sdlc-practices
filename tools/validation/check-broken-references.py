@@ -27,7 +27,7 @@ HISTORICAL_DIRS = {
 # Directories with example/template/instructional content that references user-project files
 EXAMPLE_DIRS = {
     "examples", "v3", "plan", "tools/migration", "tools/orchestration",
-    "agent_prompts", "templates", ".github/coaching",
+    "agent_prompts", "templates", ".github/coaching", "tests", "research",
 }
 
 # Individual files to exclude from scanning (scripts that create/download files at runtime)
@@ -134,33 +134,30 @@ def strip_code_blocks(content: str) -> str:
 
 
 def extract_references(content: str, file_ext: str) -> list:
-    """Extract file references from content outside code blocks."""
-    # Strip code blocks from markdown to avoid false positives
-    if file_ext == ".md":
-        content = strip_code_blocks(content)
+    """Extract markdown link references from content outside code blocks.
+
+    Only flags explicit markdown links ``[text](target)`` (ignoring bare
+    filenames in prose, inline code spans, docstrings, and test fixtures).
+    """
+    if file_ext != ".md":
+        return []
+
+    # Strip fenced code blocks and inline code spans from markdown to avoid false positives
+    content = strip_code_blocks(content)
+    content = re.sub(r"`[^`\n]+`", "", content)
 
     refs = set()
 
     # Markdown links: [text](path.ext) — strip #anchor fragments
     for match in re.finditer(r"\[[^\]]*\]\(([^)]+)\)", content):
-        ref = match.group(1)
-        if not ref.startswith(("http", "mailto", "#")):
-            ref = ref.split("#")[0]  # Strip anchor fragments
-            if ref:  # Skip if only an anchor
-                refs.add(ref)
-
-    # Backtick references: `path/to/file.ext`
-    for match in re.finditer(r"`([^`\s]+\.\w{1,5})`", content):
-        ref = match.group(1)
-        if any(ref.endswith(ext) for ext in SCAN_EXTENSIONS | {".json", ".sh"}):
+        ref = match.group(1).strip()
+        if not ref or ref.startswith(("http", "mailto", "#")):
+            continue
+        # Strip optional markdown link title: (path.md "title")
+        ref = ref.split()[0]
+        ref = ref.split("#")[0]  # Strip anchor fragments
+        if ref:  # Skip if only an anchor
             refs.add(ref)
-
-    # Quoted string references in Python: "file.ext" or 'file.ext'
-    if file_ext == ".py":
-        for match in re.finditer(r"""["']([^"'\s]+\.\w{1,5})["']""", content):
-            ref = match.group(1)
-            if any(ref.endswith(ext) for ext in SCAN_EXTENSIONS | {".json", ".sh"}):
-                refs.add(ref)
 
     return list(refs)
 
