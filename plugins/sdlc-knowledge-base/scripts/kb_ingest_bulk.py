@@ -74,12 +74,36 @@ class RouteResult:
     oversized: list[str] = field(default_factory=list)
 
 
-def discover_sources(spec) -> list[Path]:
-    """Resolve a glob string, a directory Path, or a list of paths to .md files.
+def _parse_manifest_file(manifest_path: Path) -> list[Path]:
+    """Parse a plain-text manifest file (one source path per line).
 
-    - dir  -> all *.md directly in the dir (non-recursive), sorted by name
-    - glob -> files matching the pattern, sorted
-    - list -> each entry resolved; missing paths skipped; deduped, order-stable
+    Blank lines and lines starting with ``#`` are ignored. Relative entries are
+    resolved against the manifest file's directory first, falling back to CWD.
+    """
+    entries: list[Path] = []
+    base_dir = manifest_path.parent
+    for raw_line in manifest_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        candidate = Path(line)
+        if not candidate.is_absolute():
+            rel_to_manifest = base_dir / candidate
+            if rel_to_manifest.exists():
+                candidate = rel_to_manifest
+        entries.append(candidate)
+    return entries
+
+
+def discover_sources(spec) -> list[Path]:
+    """Resolve a glob string, directory Path, .txt manifest, or list of specs to source files.
+
+    - dir      -> all *.md directly in the dir (non-recursive), sorted by name
+    - .txt     -> plain-text manifest (one path per line; blank lines and # comments ignored);
+                  the manifest file itself is never returned as a source
+    - glob     -> files matching the pattern, sorted
+    - list     -> each entry resolved (supporting files, dirs, globs, or .txt manifests);
+                  missing paths skipped; deduped, order-stable
     Only files that exist are returned.
     """
     out: list[Path] = []
@@ -93,24 +117,41 @@ def discover_sources(spec) -> list[Path]:
             seen.add(rp)
             out.append(p)
 
+    def _resolve_one(item) -> None:
+        if isinstance(item, Path):
+            if item.is_dir():
+                for p in sorted(item.glob("*.md")):
+                    _add(p)
+                return
+            if item.is_file() and item.suffix.lower() == ".txt":
+                for entry in _parse_manifest_file(item):
+                    _add(entry)
+                return
+            _add(item)
+            return
+
+        pattern = str(item)
+        as_path = Path(pattern)
+        if as_path.is_dir():
+            for p in sorted(as_path.glob("*.md")):
+                _add(p)
+            return
+        if as_path.is_file() and as_path.suffix.lower() == ".txt":
+            for entry in _parse_manifest_file(as_path):
+                _add(entry)
+            return
+        if as_path.is_file():
+            _add(as_path)
+            return
+        for match in sorted(_glob.glob(pattern)):
+            _add(Path(match))
+
     if isinstance(spec, (list, tuple)):
         for entry in spec:
-            _add(Path(entry))
+            _resolve_one(entry)
         return out
 
-    if isinstance(spec, Path) and spec.is_dir():
-        for p in sorted(spec.glob("*.md")):
-            _add(p)
-        return out
-
-    # Treat as glob string (also handles a dir given as str via trailing match)
-    pattern = str(spec)
-    if Path(pattern).is_dir():
-        for p in sorted(Path(pattern).glob("*.md")):
-            _add(p)
-        return out
-    for match in sorted(_glob.glob(pattern)):
-        _add(Path(match))
+    _resolve_one(spec)
     return out
 
 
