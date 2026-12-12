@@ -86,6 +86,7 @@ python tools/validation/check-technical-debt.py --threshold 0
 python tools/validation/check-logging-compliance.py . --threshold 0
 python tools/validation/validate-architecture.py --strict
 python tools/validation/check-broken-references.py
+python tools/validation/auto-fix-loop.py --validate "<cmd>" --fix "<cmd>" --max-attempts 3
 ```
 
 ## Code Quality
