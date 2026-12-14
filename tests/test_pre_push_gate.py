@@ -4,6 +4,10 @@ import importlib.util
 import re
 import subprocess
 from pathlib import Path
+from types import ModuleType
+from typing import Dict, List, Optional, Tuple
+
+import pytest
 
 import yaml
 
@@ -11,7 +15,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _load_local_validation():
+def _load_local_validation() -> ModuleType:
     spec = importlib.util.spec_from_file_location(
         "local_validation", REPO_ROOT / "tools" / "validation" / "local-validation.py"
     )
@@ -20,7 +24,7 @@ def _load_local_validation():
     return mod
 
 
-def test_pre_commit_config_excludes_byte_identical_corpora():
+def test_pre_commit_config_excludes_byte_identical_corpora() -> None:
     cfg = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text())
     pattern = cfg.get("exclude")
     assert pattern, "Top-level exclude must be configured in .pre-commit-config.yaml"
@@ -37,12 +41,14 @@ def test_pre_commit_config_excludes_byte_identical_corpora():
         assert all(rx.search(f) for f in matching)
 
 
-def test_check_pre_commit_hooks_is_non_mutating_by_default(monkeypatch):
+def test_check_pre_commit_hooks_is_non_mutating_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     mod = _load_local_validation()
     validator = mod.ValidationRunner(verbose=False)
     captured = {}
 
-    def fake_run(cmd, description="", env=None):
+    def fake_run(
+        cmd: List[str], description: str = "", env: Optional[Dict[str, str]] = None
+    ) -> Tuple[int, str, str]:
         captured["cmd"] = cmd
         captured["env"] = env
         return 0, "", ""
@@ -55,7 +61,7 @@ def test_check_pre_commit_hooks_is_non_mutating_by_default(monkeypatch):
         assert hook in skipped
 
 
-def test_tracked_shebang_scripts_are_executable():
+def test_tracked_shebang_scripts_are_executable() -> None:
     """Regression check: every tracked shebang script outside excluded corpora is 100755."""
     out = subprocess.check_output(["git", "ls-files", "-s"], cwd=REPO_ROOT, text=True)
     non_executable = []
