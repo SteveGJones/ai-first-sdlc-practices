@@ -147,28 +147,17 @@ def load_exclusions(
     return frozenset(excluded)
 
 
-def _rel_is_excluded(rel_dir: PurePosixPath, excluded: frozenset[str]) -> bool:
-    """True when rel_dir or any ancestor is in excluded."""
-    parts = rel_dir.parts
-    return any("/".join(parts[:i]) in excluded for i in range(1, len(parts) + 1))
-
-
-def is_library_file(path: Path, library_path: Path, excluded: frozenset[str]) -> bool:
-    """True when path is an indexable .md file inside library_path."""
-    if path.suffix != ".md" or path.name in EXCLUDED_NAMES:
-        return False
-    try:
-        rel = path.relative_to(library_path)
-    except ValueError:
-        return False
-    return not _rel_is_excluded(PurePosixPath(*rel.parts[:-1]), excluded)
-
-
 def discover_library_files(
-    library_path: Path, excluded: Optional[frozenset[str]] = None
+    library_path: Path,
+    excluded: Optional[frozenset[str]] = None,
+    warnings: Optional[list[str]] = None,
 ) -> list[Path]:
     """Return sorted library .md files, pruning excluded trees without walking them."""
-    active = excluded if excluded is not None else load_exclusions(library_path)
+    active = (
+        excluded
+        if excluded is not None
+        else load_exclusions(library_path, warnings=warnings)
+    )
     files: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(library_path, followlinks=False):
         rel_dir = Path(dirpath).relative_to(library_path)

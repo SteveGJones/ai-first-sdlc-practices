@@ -32,6 +32,7 @@ class FixResult:
     fields_added: int = 0
     files_skipped: int = 0
     errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
 
 def _write_atomic(path: Path, content: str) -> None:
@@ -105,7 +106,7 @@ def fix_missing_fields(library_path: Path, dry_run: bool = False) -> FixResult:
     """
     result = FixResult()
 
-    for md_file in discover_library_files(library_path):
+    for md_file in discover_library_files(library_path, warnings=result.warnings):
         try:
             text = md_file.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
@@ -148,6 +149,8 @@ def main(args: list[str] | None = None) -> int:
         return 1
 
     result = fix_missing_fields(library_path, dry_run=parsed.dry_run)
+    for warning in result.warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
 
     mode = "Would fix" if parsed.dry_run else "Fixed"
     print(

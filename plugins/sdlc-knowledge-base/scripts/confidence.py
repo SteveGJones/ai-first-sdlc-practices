@@ -71,10 +71,12 @@ def _parse_frontmatter(text: str) -> dict[str, object]:
         return {}
 
 
-def check_confidence_compliance(library_path: Path) -> list[tuple[str, str]]:
+def check_confidence_compliance(
+    library_path: Path, warnings: list[str] | None = None
+) -> list[tuple[str, str]]:
     """Return (rel_path, error_msg) for files missing a valid confidence: field."""
     violations: list[tuple[str, str]] = []
-    for md_file in discover_library_files(library_path):
+    for md_file in discover_library_files(library_path, warnings=warnings):
         rel = str(md_file.relative_to(library_path))
         try:
             text = md_file.read_text(encoding="utf-8")
@@ -101,7 +103,10 @@ def main(args: list[str] | None = None) -> int:
     if not library_path.is_dir():
         print(f"Error: '{library_path}' does not exist.", file=sys.stderr)
         return 1
-    violations = check_confidence_compliance(library_path)
+    warnings: list[str] = []
+    violations = check_confidence_compliance(library_path, warnings=warnings)
+    for warning in warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
     if not violations:
         print("Confidence compliance: OK")
         return 0
