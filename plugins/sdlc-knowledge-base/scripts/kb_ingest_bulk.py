@@ -73,6 +73,9 @@ class ReduceDispatchRequest:
 class RouteResult:
     targets: dict[str, dict] = field(default_factory=dict)
     oversized: list[str] = field(default_factory=list)
+    # extracts behind each oversized target, kept so the caller can reduce them
+    # in sequential chunks (chunk_extracts_for_target) instead of dropping them
+    oversized_extracts: dict[str, list[dict]] = field(default_factory=dict)
 
 
 def discover_sources(spec) -> list[Path]:
@@ -262,7 +265,8 @@ def route_extracts(extracts, existing_files, size_threshold) -> RouteResult:
       same slug collapse to one pre-allocated "<slug>.md")
     - a source touching multiple targets is added to each group
     - per-file: estimate combined token size; files exceeding size_threshold are
-      moved to .oversized and excluded from .targets
+      moved to .oversized (their extracts to .oversized_extracts) and excluded
+      from .targets
     """
     existing_files = set(existing_files)
     targets: dict[str, dict] = {}
@@ -283,20 +287,27 @@ def route_extracts(extracts, existing_files, size_threshold) -> RouteResult:
 
     # size estimate per target (sum of its extracts' serialized size)
     oversized: list[str] = []
+    oversized_extracts: dict[str, list[dict]] = {}
     for tfile, slot in list(targets.items()):
         est = sum(estimate_tokens(json.dumps(e)) for e in slot["extracts"])
         slot["est_tokens"] = est
         if est > size_threshold:
             oversized.append(tfile)
+            oversized_extracts[tfile] = slot["extracts"]
             del targets[tfile]
 
-    return RouteResult(targets=targets, oversized=sorted(oversized))
+    return RouteResult(
+        targets=targets,
+        oversized=sorted(oversized),
+        oversized_extracts=oversized_extracts,
+    )
 
 
 def chunk_extracts_for_target(extracts: list[dict], size_threshold: int) -> list[list[dict]]:
     """Split an oversized target's extracts into sequential reduce chunks.
 
-    Each chunk stays within ``size_threshold`` estimated tokens (``len(json) // 4``),
+    Each chunk stays within ``size_threshold`` estimated tokens (``len(json) // 4``,
+    as in route_extracts),
     except when a single extract alone exceeds the threshold (placed in its own chunk
     so findings are never silently dropped).
     """

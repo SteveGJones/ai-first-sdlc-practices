@@ -407,3 +407,22 @@ def test_summarize_run_emits_top_level_warning_for_oversized() -> None:
     summary = summarize_run(manifest, oversized=["big-topic.md"])
     assert summary.splitlines()[0].startswith("WARNING: 1 oversized target(s)")
     assert "big-topic.md" in summary
+
+
+def test_route_keeps_oversized_extracts_for_chunking() -> None:
+    from sdlc_knowledge_base_scripts.kb_ingest_bulk import (
+        chunk_extracts_for_target,
+        route_extracts,
+    )
+
+    extracts = [
+        {"source": f"s{i}.md", "findings": ["x" * 400], "targets": [{"file": "big.md"}]}
+        for i in range(4)
+    ]
+    r = route_extracts(extracts, {"big.md"}, size_threshold=200)
+    assert r.oversized == ["big.md"]
+    assert "big.md" not in r.targets
+    kept = r.oversized_extracts["big.md"]
+    assert [e["source"] for e in kept] == [e["source"] for e in extracts]
+    chunks = chunk_extracts_for_target(kept, size_threshold=200)
+    assert [e for c in chunks for e in c] == kept
