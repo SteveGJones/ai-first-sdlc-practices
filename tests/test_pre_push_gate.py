@@ -26,8 +26,15 @@ def test_pre_commit_config_excludes_byte_identical_corpora():
     assert pattern, "Top-level exclude must be configured in .pre-commit-config.yaml"
     rx = re.compile(pattern)
     assert rx.search("research/poker-capstone/runs/model-a/foo.py")
-    assert rx.search("broken-variants/case-1/bar.py")
+    assert rx.search("research/poker-capstone/broken-variants/leaky-hole-cards/server/app/main.py")
     assert not rx.search("research/poker-capstone/harness/runner.py")
+    # every exclusion must match at least one tracked file, so a wrong path
+    # (e.g. a root-level broken-variants/) cannot silently exclude nothing
+    tracked = subprocess.check_output(["git", "ls-files"], cwd=REPO_ROOT, text=True).splitlines()
+    for corpus in ("research/poker-capstone/runs/", "research/poker-capstone/broken-variants/"):
+        matching = [f for f in tracked if f.startswith(corpus)]
+        assert matching, f"no tracked files under {corpus}"
+        assert all(rx.search(f) for f in matching)
 
 
 def test_check_pre_commit_hooks_is_non_mutating_by_default(monkeypatch):
@@ -55,7 +62,7 @@ def test_tracked_shebang_scripts_are_executable():
     for line in out.splitlines():
         mode, _sha, rest = line.split(" ", 2)
         rel_path = rest.split("\t", 1)[1]
-        if rel_path.startswith(("research/poker-capstone/runs/", "broken-variants/")):
+        if rel_path.startswith(("research/poker-capstone/runs/", "research/poker-capstone/broken-variants/")):
             continue
         full_path = REPO_ROOT / rel_path
         if mode == "100644" and full_path.is_file():
