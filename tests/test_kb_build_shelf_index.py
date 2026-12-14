@@ -496,6 +496,38 @@ def test_rebuild_includes_layer_in_shelf_index(tmp_path: Path) -> None:
     assert "**Layer:** evidence" in content
 
 
+def test_first_build_above_threshold_warns(tmp_path: Path, monkeypatch) -> None:
+    import sdlc_knowledge_base_scripts.build_shelf_index as mod
+
+    monkeypatch.setattr(mod, "RAIL_FIRST_BUILD_WARN", 2)
+    lib = tmp_path / "library"
+    lib.mkdir()
+    for i in range(3):
+        (lib / f"doc{i}.md").write_text(f"# Doc {i}\n", encoding="utf-8")
+    shelf = lib / "_shelf-index.md"
+    stats = mod.rebuild_shelf_index(lib, shelf)
+    assert not stats.refused
+    assert any("First build indexed 3 files" in w for w in stats.warnings)
+
+
+def test_rebuild_records_growth_in_log(tmp_path: Path) -> None:
+    from sdlc_knowledge_base_scripts.build_shelf_index import rebuild_shelf_index
+
+    lib = tmp_path / "library"
+    lib.mkdir()
+    (lib / "a.md").write_text("# A\n", encoding="utf-8")
+    shelf = lib / "_shelf-index.md"
+    log = lib / "log.md"
+    log.write_text("# Log\n", encoding="utf-8")
+
+    rebuild_shelf_index(lib, shelf, log_path=log)
+    assert "Index entries: 0 -> 1" in log.read_text(encoding="utf-8")
+
+    (lib / "b.md").write_text("# B\n", encoding="utf-8")
+    rebuild_shelf_index(lib, shelf, log_path=log)
+    assert "Index entries: 1 -> 2" in log.read_text(encoding="utf-8")
+
+
 # ---------------------------------------------------------------------------
 # Confidence support (Phase C, #163)
 # ---------------------------------------------------------------------------

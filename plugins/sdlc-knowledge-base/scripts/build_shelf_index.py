@@ -31,10 +31,11 @@ from .library_files import (
 
 CURRENT_FORMAT_VERSION = 1
 
-# Safety rail (issue #241): refuse to publish an index that grew implausibly
+# Safety rail (issue #241, #247): refuse to publish an index that grew implausibly
 # fast, which usually means a vendored directory was swept in by mistake.
 RAIL_MIN_ADDED = 50
 RAIL_GROWTH_FACTOR = 2
+RAIL_FIRST_BUILD_WARN = 100
 
 _FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 _HEADING_RE = re.compile(r"^##\s+(.+)$", re.MULTILINE)
@@ -68,6 +69,8 @@ class RebuildStats:
     scanned_by_dir: dict[str, int] = field(default_factory=dict)
     excluded_dirs: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    previous_count: int = 0
+    new_count: int = 0
 
 
 def parse_frontmatter(text: str) -> dict[str, object]:
@@ -312,6 +315,7 @@ def _append_to_log(log_path: Path, stats: RebuildStats, full: bool) -> None:
     entry = (
         f"\n## [{date}] rebuild-indexes | {summary}\n\n"
         f"Mode: {mode}\n"
+        f"Index entries: {stats.previous_count} -> {stats.new_count}\n"
         f"Files unchanged: {stats.unchanged}\n"
         f"Files updated: {stats.modified}\n"
         f"Files added: {stats.added}\n"
@@ -381,6 +385,15 @@ def rebuild_shelf_index(
     for path in existing_hashes:
         if path not in current_paths:
             stats.removed += 1
+
+    stats.previous_count = len(existing_hashes)
+    stats.new_count = len(entries)
+
+    if stats.previous_count == 0 and stats.new_count > RAIL_FIRST_BUILD_WARN:
+        stats.warnings.append(
+            f"First build indexed {stats.new_count} files (threshold: {RAIL_FIRST_BUILD_WARN}). "
+            "Check that no vendored directories were swept in; add exclusions to .kb-index-ignore if needed."
+        )
 
     if _rail_tripped(stats.added, len(entries), len(existing_hashes)) and not force:
         stats.refused = True
@@ -499,9 +512,9 @@ def main(args: Optional[list[str]] = None) -> int:
 
 
 def _print_warnings(stats: RebuildStats, stream: TextIO) -> None:
-    """Print exclusion issues and failed extractions, if any."""
+    """Print exclusion issues, first-build size warnings and failed extractions, if any."""
     if stats.warnings:
-        print(f"\nWarnings — {len(stats.warnings)} exclusion issue(s):", file=stream)
+        print(f"\nWarnings — {len(stats.warnings)} issue(s):", file=stream)
         for msg in stats.warnings:
             print(f"  - {msg}", file=stream)
     if stats.failed:
