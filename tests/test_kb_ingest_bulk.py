@@ -41,13 +41,6 @@ def test_discover_sources_from_list_dedupes(tmp_path: Path) -> None:
     assert found == [f]
 
 
-def test_discover_sources_missing_path_skipped(tmp_path: Path) -> None:
-    f = tmp_path / "a.md"
-    f.write_text("a")
-    found = discover_sources([str(f), str(tmp_path / "nope.md")])
-    assert found == [f]
-
-
 def test_discover_sources_from_txt_manifest(tmp_path: Path) -> None:
     sub = tmp_path / "notes"
     sub.mkdir()
@@ -82,6 +75,13 @@ def test_discover_sources_from_list_with_manifest_and_glob(tmp_path: Path) -> No
 
     found = discover_sources([str(manifest), str(tmp_path / "b*.md")])
     assert [p.resolve() for p in found] == [a.resolve(), b.resolve()]
+
+
+def test_discover_sources_missing_path_skipped(tmp_path: Path) -> None:
+    f = tmp_path / "a.md"
+    f.write_text("a")
+    found = discover_sources([str(f), str(tmp_path / "nope.md")])
+    assert found == [f]
 
 
 from sdlc_knowledge_base_scripts.kb_ingest_bulk import (
