@@ -59,6 +59,8 @@ if os.path.isfile(INIT) and 'sdlc_knowledge_base_scripts' not in sys.modules:
 from sdlc_knowledge_base_scripts.kb_lint_fix import fix_missing_fields
 from pathlib import Path
 result = fix_missing_fields(Path('<library_path>'))
+for w in result.warnings:
+    print(f'Warning: {w}', file=sys.stderr)
 print(f'Auto-fix: {result.files_fixed} file(s) fixed, {result.fields_added} field(s) added')
 if result.errors:
     print(f'Errors: {result.errors}')
@@ -92,7 +94,10 @@ if os.path.isfile(INIT) and 'sdlc_knowledge_base_scripts' not in sys.modules:
 from sdlc_knowledge_base_scripts.kb_config import allowed_layers, check_layer_compliance
 from pathlib import Path
 layers = allowed_layers(Path('.'))
-violations = check_layer_compliance(Path('<library_path>'), layers)
+warnings = []
+violations = check_layer_compliance(Path('<library_path>'), layers, warnings=warnings)
+for w in warnings:
+    print(f'Warning: {w}', file=sys.stderr)
 if violations:
     for path, msg in violations:
         print(f'  {path}: {msg}')
@@ -128,7 +133,10 @@ if os.path.isfile(INIT) and 'sdlc_knowledge_base_scripts' not in sys.modules:
         spec.loader.exec_module(mod)
 from sdlc_knowledge_base_scripts.confidence import check_confidence_compliance
 from pathlib import Path
-conf_violations = check_confidence_compliance(Path('<library_path>'))
+warnings = []
+conf_violations = check_confidence_compliance(Path('<library_path>'), warnings=warnings)
+for w in warnings:
+    print(f'Warning: {w}', file=sys.stderr)
 if conf_violations:
     for path, msg in conf_violations:
         print(f'  {path}: {msg}')
