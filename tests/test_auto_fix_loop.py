@@ -17,7 +17,7 @@ def _proc(rc: int, stdout: str = "", stderr: str = "") -> subprocess.CompletedPr
     return subprocess.CompletedProcess(args=[], returncode=rc, stdout=stdout, stderr=stderr)
 
 
-def test_passes_after_shrinking_failures():
+def test_passes_after_shrinking_failures() -> None:
     responses = [
         _proc(1, "err1\nerr2\n"),  # validate 1
         _proc(0),                  # fix 1
@@ -38,7 +38,7 @@ def test_passes_after_shrinking_failures():
     assert calls == ["val", "fix", "val", "fix", "val"]
 
 
-def test_stops_early_on_no_progress():
+def test_stops_early_on_no_progress() -> None:
     responses = [
         _proc(1, "err1\nerr2\n"),  # validate 1
         _proc(0),                  # fix 1
@@ -58,7 +58,7 @@ def test_stops_early_on_no_progress():
     assert calls == ["val", "fix", "val"]
 
 
-def test_stops_at_attempt_cap():
+def test_stops_at_attempt_cap() -> None:
     responses = [
         _proc(1, "e1\ne2\ne3\n"),
         _proc(0),
@@ -72,7 +72,7 @@ def test_stops_at_attempt_cap():
     assert len(res.attempts) == 2
 
 
-def test_refuses_protected_corpus():
+def test_refuses_protected_corpus() -> None:
     called = False
 
     def fake_runner(_: str) -> subprocess.CompletedProcess[str]:
@@ -90,7 +90,7 @@ def test_refuses_protected_corpus():
     assert not called
 
 
-def test_stops_when_fixer_mutates_protected_corpus():
+def test_stops_when_fixer_mutates_protected_corpus() -> None:
     responses = [_proc(1, "e1\ne2\n"), _proc(0)]
     snapshots = iter(["clean", "dirty"])
     calls: list[str] = []
@@ -108,7 +108,7 @@ def test_stops_when_fixer_mutates_protected_corpus():
     assert calls == ["val", "fix"]
 
 
-def test_refuses_protected_corpus_given_as_option_value():
+def test_refuses_protected_corpus_given_as_option_value() -> None:
     res = MOD.run_auto_fix_loop(
         "lint --path=research/poker-capstone/runs/model-a",
         "fix",
@@ -117,6 +117,6 @@ def test_refuses_protected_corpus_given_as_option_value():
     assert res.exit_code == 2
 
 
-def test_missing_executable_is_a_failure_not_a_crash():
+def test_missing_executable_is_a_failure_not_a_crash() -> None:
     proc = MOD._default_runner("definitely-not-a-real-command-xyz --flag")
     assert proc.returncode == 127
