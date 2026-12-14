@@ -136,11 +136,11 @@ Shelf-index rebuilt: library/_shelf-index.md
     iso20022/
     raw/
 
-Warnings — 1 exclusion issue(s):
+Warnings — 1 issue(s):
   - .kb-index-ignore: entry 'Domain' differs only in case from the real directory 'domain'; entries are case-sensitive, so use 'domain' (entry not applied)
 ```
 
-`Scanned:` lists indexed files per top-level directory (`./` is the library root). `Excluded:` names the directories skipped by `raw/` or `.kb-index-ignore`; they are not walked, so no file counts are shown. The `Warnings` block appears only when an ignore entry is unsafe, matches no directory, differs from the real directory name only in case, is a symlink, or cannot be read; such entries are warned about and not applied. Check these lines when the file count looks wrong.
+`Scanned:` lists indexed files per top-level directory (`./` is the library root). `Excluded:` names the directories skipped by `raw/` or `.kb-index-ignore`; they are not walked, so no file counts are shown. The `Warnings` block appears only when an ignore entry is unsafe, matches no directory, differs from the real directory name only in case, is a symlink, or cannot be read; such entries are warned about and not applied. Check these lines when the file count looks wrong. It also appears when a first build (no existing index) indexes more than 100 files, since the growth rail below cannot catch a vendored directory swept in on a first build. Every rebuild records `Index entries: <before> -> <after>` in `log.md`.
 
 If the script exits with code 2, the **safety rail** refused the rebuild — see below. If it exits with code 1, surface the error and recommend:
 - `/sdlc-knowledge-base:kb-init` — if the library directory is missing

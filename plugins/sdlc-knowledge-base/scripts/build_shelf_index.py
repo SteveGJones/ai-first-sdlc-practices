@@ -512,9 +512,9 @@ def main(args: Optional[list[str]] = None) -> int:
 
 
 def _print_warnings(stats: RebuildStats, stream: TextIO) -> None:
-    """Print exclusion issues and failed extractions, if any."""
+    """Print exclusion issues, first-build size warnings and failed extractions, if any."""
     if stats.warnings:
-        print(f"\nWarnings — {len(stats.warnings)} exclusion issue(s):", file=stream)
+        print(f"\nWarnings — {len(stats.warnings)} issue(s):", file=stream)
         for msg in stats.warnings:
             print(f"  - {msg}", file=stream)
     if stats.failed:
