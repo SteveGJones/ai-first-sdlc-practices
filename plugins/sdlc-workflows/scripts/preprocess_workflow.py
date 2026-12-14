@@ -72,6 +72,8 @@ def _validate_image_tag(image: str, node_id: str | None = None) -> None:
 
 # Resource defaults baked into every generated `docker run` command.
 # Override knob lives in the team manifest (future) — v1 is fixed.
+
+
 _DEFAULT_MEMORY = "4g"
 _DEFAULT_CPUS = "2"
 
