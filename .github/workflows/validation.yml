@@ -150,32 +150,6 @@ jobs:
         python tools/validation/validate-pipeline.py --help
         python -m py_compile tools/validation/check-feature-proposal.py
 
-  # Job 3b: Full Pytest Suite (blocking, Python matrix)
-  pytest:
-    runs-on: ubuntu-latest
-    name: Pytest Suite (Python ${{ matrix.python-version }})
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.9', '3.11', '3.12', '3.13']
-
-    steps:
-    - uses: actions/checkout@v6
-
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v6
-      with:
-        python-version: ${{ matrix.python-version }}
-
-    - name: Install test dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install pytest pyyaml
-        pip install -e plugins/sdlc-knowledge-base/
-
-    - name: Run full pytest suite
-      run: pytest tests/ -v
-
   # Job 4: KB Compliance (dogfood gate)
   kb-compliance:
     runs-on: ubuntu-latest
@@ -218,8 +192,8 @@ jobs:
         print(f'KB compliance OK (layers: {len(layers)}, confidence: checked)')
         "
 
-  # Job 5: Test suite (pytest) on Python 3.11-3.13 (3.9 deliberately omitted;
-  # the Framework Tools job above still covers 3.9)
+  # Job 5: Test suite (pytest) on Python 3.9 and 3.11-3.13 (3.9 is the
+  # repo-wide floor; the suite passes on it)
   tests:
     runs-on: ubuntu-latest
     name: Tests (Python ${{ matrix.python-version }})
@@ -229,7 +203,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.11', '3.12', '3.13']
+        python-version: ['3.9', '3.11', '3.12', '3.13']
 
     steps:
     - uses: actions/checkout@v6
