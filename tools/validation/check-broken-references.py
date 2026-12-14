@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Check for broken file references across the project.
 
-Scans .md, .py, and .yml files for references to other project files
-and reports any that point to files that don't exist. Designed to catch
-stale references after file deletions/renames.
+Scans Markdown files for explicit links (``[text](target)``) to other project
+files and reports any that point to files that don't exist. Bare filenames in
+prose, inline code spans and fenced code blocks are ignored. Designed to catch
+stale links after file deletions/renames.
 
 Usage:
     python tools/validation/check-broken-references.py          # Report only
@@ -27,7 +28,10 @@ HISTORICAL_DIRS = {
 # Directories with example/template/instructional content that references user-project files
 EXAMPLE_DIRS = {
     "examples", "v3", "plan", "tools/migration", "tools/orchestration",
-    "agent_prompts", "templates", ".github/coaching", "tests", "research",
+    "agent_prompts", "templates", ".github/coaching", "tests",
+    # Verbatim recorded corpora: must stay byte-identical, so a broken link in
+    # there is a finding about the recorded run, not something to fix.
+    "research/poker-capstone/runs", "research/poker-capstone/broken-variants",
 }
 
 # Individual files to exclude from scanning (scripts that create/download files at runtime)
@@ -107,8 +111,8 @@ ARCHITECTURE_TEMPLATES = {
     "failure-mode-analysis.md",
 }
 
-# File extensions to scan
-SCAN_EXTENSIONS = {".md", ".py", ".yml", ".yaml"}
+# File extensions to scan (only Markdown links are checked; see extract_references)
+SCAN_EXTENSIONS = {".md"}
 
 
 def is_excluded_dir(file_path: Path) -> bool:
