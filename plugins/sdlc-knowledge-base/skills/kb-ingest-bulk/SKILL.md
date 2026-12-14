@@ -2,7 +2,7 @@
 name: kb-ingest-bulk
 description: Parallel map-reduce bulk ingest for large source sets. Map phase dispatches read-only knowledge-extractor agents (≤N-wide, default Haiku) emitting per-source JSON extracts; Python routes extracts by target library file (fuzzy-merging new topics, pre-allocating new files, flagging oversized topics); reduce phase dispatches one agent-knowledge-updater per file (parallel, one writer per file); single shelf-index rebuild + one log.md entry. Resumable. Supersedes kb-ingest-batch.
 disable-model-invocation: false
-argument-hint: "<glob|dir|file-list> [--library <path>] [--parallel <N>] [--extractor-model <id>] [--size-threshold <tokens>] [--retry-failed] [--clean]"
+argument-hint: "<glob|dir|manifest.txt|path ...> [--library <path>] [--parallel <N>] [--extractor-model <id>] [--size-threshold <tokens>] [--retry-failed] [--clean]"
 ---
 
 # Bulk Ingestion (map-reduce)
@@ -15,13 +15,21 @@ one writer per file) → **finalize** (one rebuild + one log entry).
 
 | Argument | Description |
 |---|---|
-| `<glob\|dir\|file-list>` | Sources to ingest |
+| `<glob\|dir\|manifest.txt\|path ...>` | One or more source specs: a glob, a directory, a `.txt` manifest file (one path per line; blank lines and `#` comments ignored), or multiple positional paths/specs passed as a list to `discover_sources([...])` |
 | `--library <path>` | Target library, bypassing CLAUDE.md resolution (default: CLAUDE.md-resolved). For isolated testing / multi-library — see #209 |
 | `--parallel <N>` | Concurrency for map + reduce rounds (default 16, max 64) |
 | `--extractor-model <id>` | Map model (default `claude-haiku-4-5`) |
 | `--size-threshold <tokens>` | Per-file reduce size guard (default 200000) |
 | `--retry-failed` | Re-queue failed sources/targets from a prior run |
 | `--clean` | Remove `library/.extracts/` after a successful run |
+
+### Invocation examples
+
+- Single directory or glob: `/sdlc-knowledge-base:kb-ingest-bulk docs/notes/*.md`
+- Committed plain-text manifest (`.txt`, one path per line; the manifest itself is not ingested):
+  `/sdlc-knowledge-base:kb-ingest-bulk sources.txt --library docs/kb`
+- Multiple positional arguments (collected into a Python list and passed to `discover_sources([arg1, arg2, ...])`):
+  `/sdlc-knowledge-base:kb-ingest-bulk docs/adr/001.md docs/adr/002.md docs/specs/*.md --library docs/kb`
 
 ## Preflight
 

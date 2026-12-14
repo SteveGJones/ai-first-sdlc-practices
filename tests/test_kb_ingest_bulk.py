@@ -41,6 +41,42 @@ def test_discover_sources_from_list_dedupes(tmp_path: Path) -> None:
     assert found == [f]
 
 
+def test_discover_sources_from_txt_manifest(tmp_path: Path) -> None:
+    sub = tmp_path / "notes"
+    sub.mkdir()
+    a = sub / "a.md"
+    b = tmp_path / "b.md"
+    a.write_text("# a\n", encoding="utf-8")
+    b.write_text("# b\n", encoding="utf-8")
+
+    manifest = tmp_path / "sources.txt"
+    manifest.write_text(
+        "# Comment line\n"
+        "\n"
+        "notes/a.md\n"
+        f"{b}\n"
+        "notes/a.md\n"
+        "missing.md\n",
+        encoding="utf-8",
+    )
+
+    found = discover_sources(str(manifest))
+    assert [p.resolve() for p in found] == [a.resolve(), b.resolve()]
+    assert manifest.resolve() not in [p.resolve() for p in found]
+
+
+def test_discover_sources_from_list_with_manifest_and_glob(tmp_path: Path) -> None:
+    a = tmp_path / "a.md"
+    b = tmp_path / "b.md"
+    a.write_text("# a\n", encoding="utf-8")
+    b.write_text("# b\n", encoding="utf-8")
+    manifest = tmp_path / "list.txt"
+    manifest.write_text("a.md\n", encoding="utf-8")
+
+    found = discover_sources([str(manifest), str(tmp_path / "b*.md")])
+    assert [p.resolve() for p in found] == [a.resolve(), b.resolve()]
+
+
 def test_discover_sources_missing_path_skipped(tmp_path: Path) -> None:
     f = tmp_path / "a.md"
     f.write_text("a")
