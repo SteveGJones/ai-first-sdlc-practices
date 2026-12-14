@@ -65,9 +65,12 @@ from sdlc_knowledge_base_scripts.kb_ingest_bulk import (
 1. `discover_sources(<spec>)` → source list; `build_bulk_manifest(...)` (merge prior
    manifest via `load_manifest` if present; `retry_failed` if `--retry-failed`);
    `save_manifest`.
-2. For each pending source whose extract file does NOT already exist (resume skip):
-   dispatch `knowledge-extractor` with `format_extract_prompt(...)`, up to N
-   concurrently (parallel Agent-tool calls). Capture each agent's JSON reply.
+2. Compute `existing_files` once (same rule as step 4). For each pending source
+   whose extract file does NOT already exist (resume skip): dispatch
+   `knowledge-extractor` with `format_extract_prompt(ExtractDispatchRequest(...,
+   existing_files=tuple(sorted(existing_files))))`, up to N concurrently (parallel
+   Agent-tool calls), so extractors target existing files instead of minting
+   near-duplicate topics. Capture each agent's JSON reply.
 3. After each agent: `persist_extract(extracts_dir, slug, json)` then
    `mark_source_extracted`; on error/invalid-JSON `mark_source_failed`.
    `save_manifest` after each round.
@@ -99,6 +102,13 @@ from sdlc_knowledge_base_scripts.kb_ingest_bulk import (
    automatically. Skip step 9 until the rebuild has actually succeeded.
 9. `write_log_entry(log_path, "## [<date>] ingest-bulk\n" + summarize_run(manifest, route.oversized))`.
 10. Print the summary table. If `--clean`, remove `extracts_dir`.
+
+## Large corpora — wave-resume recipe & oversized targets
+
+- **Shard large corpora (100+ docs) into sequential waves (~100 docs/wave)** so individual topic buckets stay under `--size-threshold`. The manifest is resumable across waves.
+- **Pass `existing_files`** into `ExtractDispatchRequest(..., existing_files=tuple(sorted(existing_files)))` so extractors prefer matching existing topic files over minting near-duplicate slugs.
+- **Handle oversized targets without silent drops:** if `route.oversized` is non-empty, `summarize_run` emits a top-level `WARNING:` banner. Split any oversized topic with `chunk_extracts_for_target(route.oversized_extracts[target], size_threshold)` and run sequential reduce passes (one writer at a time, re-reading between passes).
+- **Namespaced reduce agent:** when dispatching via the Agent tool, use the namespaced type `sdlc-knowledge-base:agent-knowledge-updater`.
 
 ## Exit / partial failure
 
