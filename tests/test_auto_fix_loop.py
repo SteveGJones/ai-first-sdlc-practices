@@ -88,3 +88,35 @@ def test_refuses_protected_corpus():
     assert res.passed is False
     assert res.exit_code == 2
     assert not called
+
+
+def test_stops_when_fixer_mutates_protected_corpus():
+    responses = [_proc(1, "e1\ne2\n"), _proc(0)]
+    snapshots = iter(["clean", "dirty"])
+    calls: list[str] = []
+
+    def fake_runner(cmd: str) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        return responses.pop(0)
+
+    res = MOD.run_auto_fix_loop(
+        "val", "fix", max_attempts=3, runner=fake_runner, corpus_snapshot=lambda: next(snapshots)
+    )
+    assert res.passed is False
+    assert res.exit_code == 2
+    assert "protected" in res.stop_reason
+    assert calls == ["val", "fix"]
+
+
+def test_refuses_protected_corpus_given_as_option_value():
+    res = MOD.run_auto_fix_loop(
+        "lint --path=research/poker-capstone/runs/model-a",
+        "fix",
+        runner=lambda _: _proc(0),
+    )
+    assert res.exit_code == 2
+
+
+def test_missing_executable_is_a_failure_not_a_crash():
+    proc = MOD._default_runner("definitely-not-a-real-command-xyz --flag")
+    assert proc.returncode == 127

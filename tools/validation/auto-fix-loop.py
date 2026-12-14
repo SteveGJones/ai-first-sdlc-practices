@@ -28,6 +28,14 @@ PROTECTED_CORPUS_PARTS = (
     ("broken-variants",),
 )
 
+# Git pathspecs (relative to the repository root) for the same corpora. Used to
+# detect a fixer that rewrote them anyway, e.g. a fixer run on "." that walks
+# the whole tree without naming a protected path on its command line.
+PROTECTED_CORPUS_PATHSPECS = (
+    ":(top)research/poker-capstone/runs",
+    ":(glob,top)**/broken-variants/**",
+)
+
 
 @dataclass
 class AttemptRecord:
@@ -60,10 +68,39 @@ def _command_touches_protected_corpus(command: str) -> bool:
     """Check whether any token in a shell command targets a protected corpus."""
     for token in shlex.split(command):
         if token.startswith("-"):
-            continue
+            # --path=research/... style options still name a target
+            if "=" not in token:
+                continue
+            token = token.split("=", 1)[1]
         if is_protected_corpus(Path(token)):
             return True
     return False
+
+
+def _git_corpus_snapshot() -> Optional[str]:
+    """Fingerprint the protected corpora's working-tree state via git.
+
+    Returns None when git is unavailable or this is not a git checkout, in
+    which case the post-fix mutation check is skipped.
+    """
+    try:
+        diff = subprocess.run(
+            ["git", "diff", "--no-ext-diff", "--binary", "HEAD", "--", *PROTECTED_CORPUS_PATHSPECS],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        untracked = subprocess.run(
+            ["git", "ls-files", "--others", "--exclude-standard", "--", *PROTECTED_CORPUS_PATHSPECS],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if diff.returncode != 0 or untracked.returncode != 0:
+        return None
+    return diff.stdout + "\0" + untracked.stdout
 
 
 def extract_failure_lines(stdout: str, stderr: str) -> tuple[str, ...]:
@@ -74,12 +111,16 @@ def extract_failure_lines(stdout: str, stderr: str) -> tuple[str, ...]:
 
 
 def _default_runner(cmd: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        shlex.split(cmd),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    argv = shlex.split(cmd)
+    try:
+        return subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:  # e.g. command not found / not executable
+        return subprocess.CompletedProcess(args=argv, returncode=127, stdout="", stderr=str(exc))
 
 
 def run_auto_fix_loop(
@@ -87,19 +128,26 @@ def run_auto_fix_loop(
     fix_cmd: str,
     max_attempts: int = 3,
     runner: Optional[Callable[[str], subprocess.CompletedProcess[str]]] = None,
+    corpus_snapshot: Optional[Callable[[], Optional[str]]] = None,
 ) -> LoopResult:
     """Run validate -> fix -> validate up to ``max_attempts`` times.
 
     Stops early when:
     - validation exits 0 (success)
     - either command targets a protected byte-identical corpus (exit 2)
+    - the fixer modified a protected corpus anyway (exit 2; changes are left
+      in place for the user to inspect and revert)
     - failure set does not shrink compared to the prior attempt (exit 1)
     - ``max_attempts`` fix rounds are exhausted without passing (exit 1)
     """
     if max_attempts < 1:
         raise ValueError("max_attempts must be >= 1")
 
-    if _command_touches_protected_corpus(validate_cmd) or _command_touches_protected_corpus(fix_cmd):
+    try:
+        touches = _command_touches_protected_corpus(validate_cmd) or _command_touches_protected_corpus(fix_cmd)
+    except ValueError as exc:  # unbalanced quotes etc.
+        return LoopResult(passed=False, exit_code=2, stop_reason=f"refused: cannot parse command ({exc})")
+    if touches:
         return LoopResult(
             passed=False,
             exit_code=2,
@@ -107,6 +155,7 @@ def run_auto_fix_loop(
         )
 
     exec_cmd = runner or _default_runner
+    snapshot = corpus_snapshot or _git_corpus_snapshot
     records: list[AttemptRecord] = []
     prev_failures: Optional[tuple[str, ...]] = None
 
@@ -148,6 +197,7 @@ def run_auto_fix_loop(
                 attempts=records,
             )
 
+        before = snapshot()
         exec_cmd(fix_cmd)
         records.append(
             AttemptRecord(
@@ -157,6 +207,16 @@ def run_auto_fix_loop(
                 fixed_invoked=True,
             )
         )
+        if before is not None and snapshot() != before:
+            return LoopResult(
+                passed=False,
+                exit_code=2,
+                stop_reason=(
+                    f"stopped on attempt {attempt}: the fixer modified a protected "
+                    "byte-identical corpus; inspect and revert with git before retrying"
+                ),
+                attempts=records,
+            )
 
     return LoopResult(
         passed=False,
@@ -179,6 +239,8 @@ def main(args: Optional[list[str]] = None) -> int:
         help="Maximum validation attempts (default: 3)",
     )
     parsed = parser.parse_args(args)
+    if parsed.max_attempts < 1:
+        parser.error("--max-attempts must be >= 1")
 
     result = run_auto_fix_loop(
         validate_cmd=parsed.validate,
