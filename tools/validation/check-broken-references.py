@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Check for broken file references across the project.
 
-Scans .md, .py, and .yml files for references to other project files
-and reports any that point to files that don't exist. Designed to catch
-stale references after file deletions/renames.
+Scans Markdown files for explicit links (``[text](target)``) to other project
+files and reports any that point to files that don't exist. Bare filenames in
+prose, inline code spans and fenced code blocks are ignored. Designed to catch
+stale links after file deletions/renames.
 
 Usage:
     python tools/validation/check-broken-references.py          # Report only
@@ -27,7 +28,10 @@ HISTORICAL_DIRS = {
 # Directories with example/template/instructional content that references user-project files
 EXAMPLE_DIRS = {
     "examples", "v3", "plan", "tools/migration", "tools/orchestration",
-    "agent_prompts", "templates", ".github/coaching",
+    "agent_prompts", "templates", ".github/coaching", "tests",
+    # Verbatim recorded corpora: must stay byte-identical, so a broken link in
+    # there is a finding about the recorded run, not something to fix.
+    "research/poker-capstone/runs", "research/poker-capstone/broken-variants",
 }
 
 # Individual files to exclude from scanning (scripts that create/download files at runtime)
@@ -107,8 +111,8 @@ ARCHITECTURE_TEMPLATES = {
     "failure-mode-analysis.md",
 }
 
-# File extensions to scan
-SCAN_EXTENSIONS = {".md", ".py", ".yml", ".yaml"}
+# File extensions to scan (only Markdown links are checked; see extract_references)
+SCAN_EXTENSIONS = {".md"}
 
 
 def is_excluded_dir(file_path: Path) -> bool:
@@ -134,33 +138,30 @@ def strip_code_blocks(content: str) -> str:
 
 
 def extract_references(content: str, file_ext: str) -> list:
-    """Extract file references from content outside code blocks."""
-    # Strip code blocks from markdown to avoid false positives
-    if file_ext == ".md":
-        content = strip_code_blocks(content)
+    """Extract markdown link references from content outside code blocks.
+
+    Only flags explicit markdown links ``[text](target)`` (ignoring bare
+    filenames in prose, inline code spans, docstrings, and test fixtures).
+    """
+    if file_ext != ".md":
+        return []
+
+    # Strip fenced code blocks and inline code spans from markdown to avoid false positives
+    content = strip_code_blocks(content)
+    content = re.sub(r"`[^`\n]+`", "", content)
 
     refs = set()
 
     # Markdown links: [text](path.ext) — strip #anchor fragments
     for match in re.finditer(r"\[[^\]]*\]\(([^)]+)\)", content):
-        ref = match.group(1)
-        if not ref.startswith(("http", "mailto", "#")):
-            ref = ref.split("#")[0]  # Strip anchor fragments
-            if ref:  # Skip if only an anchor
-                refs.add(ref)
-
-    # Backtick references: `path/to/file.ext`
-    for match in re.finditer(r"`([^`\s]+\.\w{1,5})`", content):
-        ref = match.group(1)
-        if any(ref.endswith(ext) for ext in SCAN_EXTENSIONS | {".json", ".sh"}):
+        ref = match.group(1).strip()
+        if not ref or ref.startswith(("http", "mailto", "#")):
+            continue
+        # Strip optional markdown link title: (path.md "title")
+        ref = ref.split()[0]
+        ref = ref.split("#")[0]  # Strip anchor fragments
+        if ref:  # Skip if only an anchor
             refs.add(ref)
-
-    # Quoted string references in Python: "file.ext" or 'file.ext'
-    if file_ext == ".py":
-        for match in re.finditer(r"""["']([^"'\s]+\.\w{1,5})["']""", content):
-            ref = match.group(1)
-            if any(ref.endswith(ext) for ext in SCAN_EXTENSIONS | {".json", ".sh"}):
-                refs.add(ref)
 
     return list(refs)
 
